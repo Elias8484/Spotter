@@ -1,4 +1,4 @@
-Social strength training progression application for iOS and Android.
+Strength training progression application for iOS and Android.
 
 ## Stack
 
