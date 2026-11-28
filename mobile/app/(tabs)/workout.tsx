@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import {StyleSheet, Text, View, Pressable, TextInput, FlatList, Dimensions, ScrollView, Alert, Animated, ViewToken, Platform, KeyboardAvoidingView } from "react-native";
+import {StyleSheet, Text, View, Pressable, TextInput, FlatList, Dimensions, ScrollView, Alert, Animated, ListViewToken, Platform, KeyboardAvoidingView } from "react-native";
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useAuth } from "../../context/auth";
 import Paginator from "../../components/Paginator";
@@ -58,7 +58,7 @@ export default function WorkoutScreen() {
   const scrollX = useRef(new Animated.Value(0)).current;
   const [openNotes, setOpenNotes] = useState<Set<string>>(new Set());
 
-  const viewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+  const viewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     if (viewableItems && viewableItems.length > 0) {
       setCurrentIndex(viewableItems[0].index ?? 0);
     }

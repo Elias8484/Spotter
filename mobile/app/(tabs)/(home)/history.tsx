@@ -45,9 +45,9 @@ export default function HistoryScreen() {
             <View style={styles.emptyBox}>
               <Text style={styles.emptyText}>No recent workouts</Text>
             </View>
-          ) : null
+          ) : undefined
         }
-        ListFooterComponent={isLoading ? <ActivityIndicator style={{ marginVertical: 16 }} color="#0dd8ac" /> : null}
+        ListFooterComponent={isLoading ? <ActivityIndicator style={{ marginVertical: 16 }} color="#0dd8ac" /> : undefined}
       />
 
     </View>
