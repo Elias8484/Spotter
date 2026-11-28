@@ -13,7 +13,7 @@ import {
 
 import { useAuth } from '../context/auth';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE;
+import { API_BASE } from "../constants/api";
 const COLUMN_COUNT = 2;
 const { width } = Dimensions.get('window');
 const TILE_SIZE = (width - 3) / COLUMN_COUNT;

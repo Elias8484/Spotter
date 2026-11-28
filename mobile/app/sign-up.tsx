@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View, Text, TextInput, Pressable, Alert, StyleSheet } from "react-native";
 import { router } from "expo-router";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE;
+import { API_BASE } from "../constants/api";
 
 export default function SignUpScreen() {
   const [fullName, setFullName] = useState("");

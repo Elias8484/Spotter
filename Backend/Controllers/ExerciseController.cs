@@ -97,8 +97,9 @@ public class ExerciseController : ControllerBase
                 workoutTotalExercises++;
                 
                 // Save notes on the specific exercise to the exercise table
+                // notes is NOT NULL in the database, so a request without notes keeps the existing ones
                 var currentExercise = await _context.Exercises.FindAsync(exercise.ExerciseId);
-                if (currentExercise != null)
+                if (currentExercise != null && exercise.Notes != null)
                     currentExercise.Notes = exercise.Notes;
 
                 _context.WorkoutEntries.Add(workoutEntry);

@@ -2,9 +2,21 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Start Database",
+      "type": "shell",
+      "command": "docker compose up -d --wait",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "silent"
+      }
+    },
+    {
       "label": "Run Backend",
       "type": "shell",
       "command": "dotnet run",
+      "dependsOn": ["Start Database"],
       "options": {
         "cwd": "${workspaceFolder}/Backend"
       },

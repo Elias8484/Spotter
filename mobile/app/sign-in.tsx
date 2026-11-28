@@ -3,7 +3,7 @@ import { View, Text, TextInput, Pressable, Alert, StyleSheet } from "react-nativ
 import { router } from "expo-router";
 import { useAuth } from "@/context/auth";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE;
+import { API_BASE } from "../constants/api";
 
 export default function SignInScreen() {
   const { login } = useAuth();

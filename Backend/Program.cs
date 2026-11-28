@@ -7,6 +7,16 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Local development uses the Docker database from docker-compose.yml, configured in the repo's .env file.
+// Production (the Pi) and the tests set their connection string themselves and never read .env.
+if (builder.Environment.IsDevelopment())
+{
+    var loaded = DotNetEnv.Env.TraversePath().Load();
+    if (!loaded.Any())
+        throw new Exception("No .env file found. Copy .env.example to .env in the repo root and run `docker compose up -d`.");
+    builder.Configuration.AddEnvironmentVariables();
+}
+
 builder.Services.AddControllers().AddNewtonsoftJson();
 
 builder.Services.AddEndpointsApiExplorer();
@@ -51,6 +61,14 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+}
+
+if (args.Contains("seed"))
+{
+    await DevSeed.RunAsync(app.Services, app.Configuration, app.Environment);
+    return;
 }
 
 app.UseCors("DevCors");

@@ -2,15 +2,15 @@
 import React from "react";
 import { StyleSheet, Text, View, Pressable, ScrollView, Modal, Platform, Dimensions } from "react-native";
 import * as Haptics from 'expo-haptics';
+import { Program } from "../../types/workout";
 
-// Vi bruger skærmhøjden til procenter, præcis som vi aftalte til ChooseExerciseModal!
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 type Props = {
   visible: boolean;
   onClose: () => void;
-  programs: any[];
-  onSelect: (program: any) => void;
+  programs: Program[];
+  onSelect: (program: Program) => void;
   onDelete: (id: string) => void;
 };
 
@@ -21,7 +21,6 @@ export default function ProgramsModal({ visible, onClose, programs, onSelect, on
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.modalContent}>
           
-          {/* Titlen har nu sin egen indre padding, så kanten kan gå helt ud til siderne */}
           <View style={styles.modalTitleContainer}>
             <Text style={styles.modalTitle}>My Programs</Text>
           </View>

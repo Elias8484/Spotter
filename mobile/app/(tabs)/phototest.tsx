@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/auth';
 import { useTabBarPadding } from '../../hooks/useTabBarPadding';
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE;
+import { API_BASE } from "../../constants/api";
 
 export default function PhotoTestScreen() {
   const [image, setImage] = useState<string | null>(null);
