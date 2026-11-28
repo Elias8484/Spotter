@@ -82,3 +82,11 @@ jobs:
       - name: Restart backend
         run: |
           sudo systemctl restart myapp
+      # restart returns right away, so wait and check the app is still running (fails the job if it crashed).
+      - name: Check backend is running
+        run: |
+          sleep 10
+          if ! systemctl is-active --quiet myapp; then
+            systemctl status myapp --no-pager || true
+            exit 1
+          fi
