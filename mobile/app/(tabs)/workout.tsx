@@ -1,9 +1,8 @@
-import { useState, useRef, useEffect } from "react";
-import {StyleSheet, Text, View, Pressable, TextInput, FlatList, Dimensions, ScrollView, Alert, Animated, ViewToken, Platform, KeyboardAvoidingView } from "react-native";
+import { useState, useRef } from "react";
+import {StyleSheet, Text, View, Pressable, TextInput, FlatList, Dimensions, ScrollView, Alert, Animated, ListViewToken, Platform, KeyboardAvoidingView } from "react-native";
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useAuth } from "../../context/auth";
 import Paginator from "../../components/Paginator";
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import CreateExerciseModal from "../../components/modals/CreateExerciseModal";
 import ChooseExerciseModal from "../../components/modals/ChooseExerciseModal";
@@ -13,57 +12,42 @@ import SaveProgramModal from "../../components/modals/SaveProgramModal";
 import DiscardWorkoutModal from "../../components/modals/DiscardWorkoutModal";
 import Toast, { ToastRef } from "../../components/ui/Toast";
 import { useTabBarPadding } from "../../hooks/useTabBarPadding";
+import { useExerciseLibrary } from "../../hooks/useExerciseLibrary";
+import { useActiveWorkout, libraryIdOf } from "../../hooks/useActiveWorkout";
+import { usePrograms } from "../../hooks/usePrograms";
+import { Exercise, LibraryExercise, Program } from "../../types/workout";
+import TrendBadge from "../../components/workout/TrendBadge";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE;
 const width = Dimensions.get("window").width;
 const MUSCLE_GROUPS = ["Chest", "Back", "Biceps", "Triceps", "Shoulders", "Quads", "Hamstrings", "Glutes", "Calves", "Core", "Forearms", "Traps", "Other"];
 
-type WorkoutSet = { id: string; weight: string; reps: string;
-                    lastKg?: number; lastReps?: number;
-                  };
-type Exercise = { id: string; name: string; muscleGroup: string; notes: string;
-                  sets: WorkoutSet[];
-                  lastSets?: { kg: number; reps: number }[]; };
-
-type Program = { id: string; name: string; exercises: string[] };
-
-function TrendBadge({ set }: { set: WorkoutSet }) {
-  if (set.lastKg === undefined || set.lastReps === undefined) return <View style={{ flex: 0.5 }} />;
-
-  const currentKg = parseFloat(set.weight.replace(',', '.')) || 0;
-  const currentReps = parseInt(set.reps) || 0;
-  if (currentKg === 0 || currentReps === 0) return <View style={{ flex: 0.5 }} />;
-
-  const e1RM = (kg: number, reps: number) => reps === 1 ? kg : kg * (1 + reps / 30);
-  const current = e1RM(currentKg, currentReps);
-  const last = e1RM(set.lastKg, set.lastReps);
-
-  const diff = ((current - last) / last) * 100;
-  const trend = diff > 0 ? 1 : diff < 0 ? -1 : 0;
-  if (trend === 0) return <Text style={{ flex: 0.5, textAlign: "center", color: "#6e6e73", fontSize: 12 }}>—</Text>;
-
-  const color = trend === 1 ? "#4CAF50" : "#e53935";
-  const arrow = trend === 1 ? "↑" : "↓";
-  return (
-    <Text style={{ flex: 0.5, textAlign: "center", color, fontSize: 11, fontWeight: "700" }}>
-      {arrow}{Math.abs(diff).toFixed(1)}%
-    </Text>
-  );
-}
-
 export default function WorkoutScreen() {
-  const { token, user, markWorkoutSaved} = useAuth();
+  const { markWorkoutSaved } = useAuth();
   const tabBarPadding = useTabBarPadding();
-  const sessionKey = `activeWorkout_${user?.id}`;
 
-  const [activeExercises, setActiveExercises] = useState<Exercise[]>([]);
-  const [predefinedExercises, setPredefinedExercises] = 
-  useState<{id: string, name: string, muscleGroup: string, notes: string}[]>([])
+  const {
+    exercises: activeExercises,
+    addExercise,
+    addFromLibrary,
+    removeExercise,
+    addSet,
+    updateSet,
+    removeSet,
+    updateNotes,
+    clear: clearWorkout,
+    saveWorkout,
+  } = useActiveWorkout();
+  const {
+    exercises: predefinedExercises,
+    refresh: fetchExercises,
+    createExercise,
+    deleteExercise,
+  } = useExerciseLibrary();
+  const { programs, saveProgram, deleteProgram } = usePrograms();
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showChooseModal, setShowChooseModal] = useState(false);
   const toastRef = useRef<ToastRef>(null);
-  const [programs, setPrograms] = useState<Program[]>([]);
   const [showProgramsModal, setShowProgramsModal] = useState(false);
   const [showSaveProgramModal, setShowSaveProgramModal] = useState(false);
   const [showDiscardModal, setShowDiscardModal] = useState(false);
@@ -74,7 +58,7 @@ export default function WorkoutScreen() {
   const scrollX = useRef(new Animated.Value(0)).current;
   const [openNotes, setOpenNotes] = useState<Set<string>>(new Set());
 
-  const viewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+  const viewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     if (viewableItems && viewableItems.length > 0) {
       setCurrentIndex(viewableItems[0].index ?? 0);
     }
@@ -90,19 +74,7 @@ export default function WorkoutScreen() {
 
   const viewConfig = useRef({ viewAreaCoveragePercentThreshold: 50 }).current;
 
-  const fetchExercises = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/exercises/getExercises`, {
-        headers: { "Authorization": `Bearer ${token}` },
-      });
-      const data = await res.json();
-      setPredefinedExercises(data);
-    } catch(err){
-      console.error("Failed to fetch exercises", err);
-    }
-  };
-
-const saveWorkoutPost = async () => {
+  const saveWorkoutPost = async () => {
     let newEmptyFields: string[] = [];
     let firstErrorIndex = -1;
 
@@ -129,243 +101,54 @@ const saveWorkoutPost = async () => {
       if (firstErrorIndex !== -1 && flatListRef.current) {
         flatListRef.current.scrollToIndex({ index: firstErrorIndex, animated: true });
       }
-      return; 
+      return;
     }
 
     Alert.alert("Save Workout?", undefined, [
       { text: "Cancel", style: "cancel" },
       { text: "Save", onPress: async () => {
-        try {
-          const res = await fetch(`${API_BASE}/api/exercises/saveWorkout`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              name: "My Workout",
-              exercises: activeExercises.map(ex => ({
-                exerciseId: parseInt(ex.id.split('-')[0]),
-                notes: ex.notes,
-                sets: ex.sets.map(s => ({
-                  kg: parseFloat(s.weight.replace(',', '.')) || 0,
-                  reps: parseInt(s.reps) || 0
-                }))
-              }))
-            }),
-          });
-          if(res.ok){
-            await AsyncStorage.removeItem(sessionKey);
-            setActiveExercises([]);
-            await fetchExercises();
-            markWorkoutSaved();
-          } else {
-            const text = await res.text();
-            console.error("Save workout failed", text);
-            Alert.alert("Error", "Failed to save workout. Please try again.");
-          }
-        } catch(err) {
-          console.error("Failed to save workout", err);
+        if (await saveWorkout()) {
+          await fetchExercises();
+          markWorkoutSaved();
+        } else {
+          Alert.alert("Error", "Failed to save workout. Please try again.");
         }
       }}
     ]);
   };
 
-  useEffect(() => { fetchExercises(); }, []);
-
-  useEffect(() => {
-    const loadSession = async () => {
-      try {
-        const saved = await AsyncStorage.getItem(sessionKey);
-        if (!saved) return;
-        const { exercises, savedAt } = JSON.parse(saved);
-        const hoursPassed = (Date.now() - savedAt) / (1000 * 60 * 60);
-        if (hoursPassed > 12) {
-          Alert.alert(
-            "Continue Workout?",
-            "You have an unfinished workout from earlier. Continue or start a new workout?",
-            [
-              { text: "Start New", onPress: () => AsyncStorage.removeItem(sessionKey) },
-              { text: "Continue", onPress: () => setActiveExercises(exercises) }
-            ]
-          );
-        } else {
-          setActiveExercises(exercises);
-        }
-      } catch (err) {
-        console.error("Failed to load session", err);
-      }
-    };
-    loadSession();
-  }, []);
-
-  useEffect(() => {
-    if (activeExercises.length > 0) {
-      AsyncStorage.setItem(sessionKey, JSON.stringify({
-        exercises: activeExercises,
-        savedAt: Date.now()
-      }));
-    } else {
-      AsyncStorage.removeItem(sessionKey);
-    }
-  }, [activeExercises]);
-
   const createNewExercise = async (name: string, muscle: string) => {
     if (!name.trim()) return;
     try {
-      const res = await fetch(`${API_BASE}/api/exercises/createNewExercise`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
-        },
-        body: JSON.stringify({ name: name, muscleGroup: muscle || "None" }),
-      });
-      const text = await res.text();
-      const data = JSON.parse(text);
-      if (!res.ok) throw new Error(data);
-      const newEx: Exercise = {
-        id: data.id.toString(),
-        name: data.name,
-        muscleGroup: data.muscleGroup,
-        notes: "",
+      const created = await createExercise(name, muscle);
+      addExercise({
+        ...created,
         sets: [{ id: Date.now().toString() + "-set", weight: "", reps: "" }],
-      };
-      setActiveExercises([newEx, ...activeExercises]);
+      });
       setShowCreateModal(false);
-      await fetchExercises();
     } catch (err: any) {
       Alert.alert("Error", err.message);
     }
   };
 
-  const deleteExercise = async (id: string) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/exercises/deleteExercise/${id}`, {
-        method: "DELETE",
-        headers: { "Authorization": `Bearer ${token}` },
-      });
-      if (res.ok) await fetchExercises();
-    } catch (err) {
-      console.error("Failed to delete exercise", err);
-    }
-  };
-
-  const addExistingExercise = async (ex: { id: string; name: string; muscleGroup: string, notes: string; }, skipDuplicateCheck = false) => {
-    let sets: WorkoutSet[] = [{ id: Date.now() + "-set-0", weight: "", reps: "" }];
-    let lastSets: { kg: number; reps: number }[] | undefined;
-
-    try {
-      const res = await fetch(`${API_BASE}/api/exercises/getLastExerciseData/${ex.id}`, {
-        headers: { "Authorization": `Bearer ${token}` },
-      });
-      if (res.ok){
-        const data = await res.json();
-        if (data.sets?.length > 0){
-          sets = data.sets.map((s: any, i: number) => ({
-            id: `${Date.now()}-set-${i}`,
-            weight: "",
-            reps: "",
-            lastKg: s.kg,
-            lastReps: s.reps,
-          }));
-          lastSets = data.sets.map((s: any) => ({ kg: s.kg, reps: s.reps}));
-        }
-      }
-    } catch (err) {
-      console.error("Failed to fetch individual exercise set data");
-    }
-
-    const newEx: Exercise = {
-      id: `${ex.id}-${Date.now()}`,
-      name: ex.name,
-      muscleGroup: ex.muscleGroup,
-      notes: ex.notes,
-      sets,
-      lastSets,
-    };
-
-    if (!skipDuplicateCheck && activeExercises.some(e => e.name === newEx.name)) {
+  const addExistingExercise = async (ex: LibraryExercise) => {
+    const added = await addFromLibrary(ex);
+    if (!added) {
       Alert.alert("Duplicate Exercise", "This exercise is already in your workout.");
       return;
     }
-
-    setActiveExercises(prev => [newEx, ...prev]);
     setShowChooseModal(false);
   };
 
-  const removeExercise = (exerciseId: string) => {
-    setActiveExercises(activeExercises.filter((ex) => ex.id !== exerciseId));
+  const removeExerciseFromMenu = (exerciseId: string) => {
+    removeExercise(exerciseId);
     setMenuExerciseId(null);
   };
 
-  const addSet = (exerciseId: string) => {
-    setActiveExercises(
-      activeExercises.map((ex) => {
-        if (ex.id !== exerciseId) return ex;
-        const last = ex.lastSets?.[ex.sets.length];
-        return {
-          ...ex,
-          sets: [...ex.sets, {
-            id: Date.now().toString(),
-            weight: "",
-            reps: "",
-            lastKg: last?.kg,
-            lastReps: last?.reps,
-          }],
-        };
-      })
-    );
-  };
-
-  const updateSet = (exerciseId: string, setId: string, field: "weight" | "reps", value: string) => {
-    // Fjern dette felt fra "tomme felter" listen
-    setEmptyFields((prev) => prev.filter((id) => id !== `${exerciseId}-${setId}-${field}`));
-
-    setActiveExercises(
-      activeExercises.map((ex) => {
-        if (ex.id === exerciseId) {
-          const updatedSets = ex.sets.map((s) => (s.id === setId ? { ...s, [field]: value } : s));
-          return { ...ex, sets: updatedSets };
-        }
-        return ex;
-      })
-    );
-  };
-
-  const updateNotes = (exerciseId: string, value: string) => {
-    setActiveExercises(prev =>
-      prev.map(ex => ex.id === exerciseId ? { ...ex, notes: value } : ex)
-    );
-  } ;
-
-  const removeSet = (exerciseId: string, setId: string) => {
-    setActiveExercises(
-      activeExercises.map((ex) => {
-        if (ex.id !== exerciseId) return ex;
-        const updatedSets = ex.sets
-          .filter((s) => s.id !== setId)
-          .map((s, i) => ({
-            ...s,
-            lastKg: ex.lastSets?.[i]?.kg,
-            lastReps: ex.lastSets?.[i]?.reps,
-          }));
-        return { ...ex, sets: updatedSets };
-      })
-    );
-  };
-
-  useEffect(() => { fetchPrograms(); }, []);
-
-  const fetchPrograms = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/exercises/getPrograms`, {
-        headers: { "Authorization": `Bearer ${token}` },
-      });
-      if (res.ok) setPrograms(await res.json());
-    } catch (err) {
-      console.error("Failed to fetch programs", err);
-    }
+  // Typing in a field also clears its red "empty" border.
+  const changeSet = (exerciseId: string, setId: string, field: "weight" | "reps", value: string) => {
+    setEmptyFields(prev => prev.filter(id => id !== `${exerciseId}-${setId}-${field}`));
+    updateSet(exerciseId, setId, field, value);
   };
 
   const saveCurrentAsProgram = async (programName: string) => {
@@ -373,50 +156,22 @@ const saveWorkoutPost = async () => {
       Alert.alert("Error", "You need to add exercises before saving a program.");
       return;
     }
-    try {
-      const res = await fetch(`${API_BASE}/api/exercises/saveProgram`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          name: programName,
-          exerciseIds: activeExercises.map(ex => parseInt(ex.id.split('-')[0])),
-        }),
-      });
-      if(res.ok) {
-        await fetchPrograms();
-        setShowSaveProgramModal(false);
-        toastRef.current?.show("Program saved!");
-      } else {
-        toastRef.current?.show("Failed to save program.");
-      }
-    } catch (err) {
-      console.error("Failed to save exercise program", err);
-    }
-  };
-
-  const deleteProgram = async (programId: string) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/exercises/deleteProgram/${programId}`, {
-        method: "DELETE",
-        headers: { "Authorization": `Bearer ${token}` },
-      });
-      if (res.ok) await fetchPrograms();
-    } catch (err) {
-      console.error("Failed to delete program", err);
+    if (await saveProgram(programName, activeExercises.map(libraryIdOf))) {
+      setShowSaveProgramModal(false);
+      toastRef.current?.show("Program saved!");
+    } else {
+      toastRef.current?.show("Failed to save program.");
     }
   };
 
   // Load each exercise from the selected program by matching IDs with predefinedExercises,
-  // then add them one by one as exercise cards using addExistingExercise.
+  // then add them one by one as exercise cards.
   const loadProgram = async (program: Program) => {
     setShowProgramsModal(false);
-    setActiveExercises([]);
+    clearWorkout();
     for (const exId of program.exercises) {
       const exDetails = predefinedExercises.find(e => e.id.toString() === exId.toString());
-      if (exDetails) await addExistingExercise(exDetails, true);
+      if (exDetails) await addFromLibrary(exDetails, true);
     }
   };
 
@@ -428,7 +183,7 @@ const saveWorkoutPost = async () => {
             <Text style={styles.exerciseName}>{exercise.name}</Text>
             <Text style={styles.muscleGroup}>{exercise.muscleGroup}</Text>
           </View>
-          <Pressable style={styles.menuButton} onPress={() => setMenuExerciseId(exercise.id)} hitSlop={10}>
+          <Pressable style={styles.menuButton} onPress={() => setMenuExerciseId(exercise.id)} hitSlop={10} role="button" aria-label={`Options for ${exercise.name}`}>
             <Text style={styles.menuDots}>⋮</Text>
           </Pressable>
         </View>
@@ -452,7 +207,7 @@ const saveWorkoutPost = async () => {
                   placeholderTextColor="#6e6e73"
                   keyboardType="numeric"
                   value={set.weight}
-                  onChangeText={(val) => updateSet(exercise.id, set.id, "weight", val)}
+                  onChangeText={(val) => changeSet(exercise.id, set.id, "weight", val)}
                 />
                 <TextInput
                   style={[styles.numberInput, emptyFields.includes(`${exercise.id}-${set.id}-reps`) && styles.errorBorder]}
@@ -460,15 +215,15 @@ const saveWorkoutPost = async () => {
                   placeholderTextColor="#6e6e73"
                   keyboardType="numeric"
                   value={set.reps}
-                  onChangeText={(val) => updateSet(exercise.id, set.id, "reps", val)}
+                  onChangeText={(val) => changeSet(exercise.id, set.id, "reps", val)}
                 />
                 <TrendBadge set={set} />
-                <Pressable style={styles.removeSetButton} onPress={() => removeSet(exercise.id, set.id)}>
+                <Pressable style={styles.removeSetButton} onPress={() => removeSet(exercise.id, set.id)} role="button" aria-label={`Remove set ${index + 1}`}>
                   <Text style={styles.removeSetText}>×</Text>
                 </Pressable>
               </View>
             ))}
-            <Pressable style={styles.addSetButton} onPress={() => addSet(exercise.id)}>
+            <Pressable style={styles.addSetButton} onPress={() => addSet(exercise.id)} role="button" aria-label={`Add set to ${exercise.name}`}>
               <Text style={styles.addSetText}>+</Text>
             </Pressable>
           </ScrollView>
@@ -478,6 +233,8 @@ const saveWorkoutPost = async () => {
         <View style={styles.cardBottomBar}>
           <Pressable
             onPress={() => toggleNotes(exercise.id)}
+            role="button"
+            aria-label={`Notes for ${exercise.name}`}
             style={({ pressed }) => [styles.notesIconButton, pressed && { opacity: 0.6 }]}
           >
             <FontAwesome name="sticky-note-o" size={22} color={openNotes.has(exercise.id) ? "#0dd8ac" : "#8e8e93"} />
@@ -510,7 +267,7 @@ const saveWorkoutPost = async () => {
         <Pressable style={styles.programButton} onPress={() => setShowProgramsModal(true)}>
           <Text style={styles.buttonText}>Program</Text>
         </Pressable>
-        <Pressable style={styles.createIconButton} onPress={() => setShowCreateModal(true)}>
+        <Pressable style={styles.createIconButton} onPress={() => setShowCreateModal(true)} role="button" aria-label="Create exercise">
           <Text style={styles.createIconText}>+</Text>
         </Pressable>
       </View>
@@ -561,7 +318,7 @@ const saveWorkoutPost = async () => {
             <Pressable style={styles.saveAsProgramButton} onPress={() => setShowSaveProgramModal(true)}>
               <Text style={styles.saveAsProgramText}>Save as Program</Text>
             </Pressable>
-            <Pressable style={styles.discardWorkoutButton} onPress={() => setShowDiscardModal(true)}>
+            <Pressable style={styles.discardWorkoutButton} onPress={() => setShowDiscardModal(true)} role="button" aria-label="Discard workout">
               <FontAwesome name="trash-o" size={20} color="white" />
             </Pressable>
           </View>
@@ -583,7 +340,7 @@ const saveWorkoutPost = async () => {
       <ExerciseMenuModal
         visible={menuExerciseId !== null}
         onClose={() => setMenuExerciseId(null)}
-        onRemove={() => menuExerciseId && removeExercise(menuExerciseId)}
+        onRemove={() => menuExerciseId && removeExerciseFromMenu(menuExerciseId)}
       />
       <ProgramsModal
         visible={showProgramsModal}
@@ -602,7 +359,7 @@ const saveWorkoutPost = async () => {
         visible={showDiscardModal}
         onClose={() => setShowDiscardModal(false)}
         onDiscard={() => {
-          setActiveExercises([]);
+          clearWorkout();
           setShowDiscardModal(false);
         }}
       />

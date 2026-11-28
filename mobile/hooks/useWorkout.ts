@@ -2,17 +2,8 @@
 // Unlike useWorkoutHistory it owns the fetch timing itself, so screens just read { workout, isLoading }.
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/auth";
-
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE;
-
-export type WorkoutDetailSet = { kg: number; reps: number };
-export type WorkoutDetailExercise = { name: string; muscleGroup: string; sets: WorkoutDetailSet[] };
-export type WorkoutDetail = {
-  id: number;
-  createdAt: string;
-  totalKg: number;
-  exercises: WorkoutDetailExercise[];
-};
+import { API_BASE } from "../constants/api";
+import { WorkoutDetail } from "../types/workout";
 
 export function useWorkout(id: string) {
   const { token } = useAuth();

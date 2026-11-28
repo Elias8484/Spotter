@@ -45,6 +45,7 @@ yarn-error.*
 # local env files
 .env
 .env.*
+!.env.example
 
 #Backend Secrets
 appsettings.json

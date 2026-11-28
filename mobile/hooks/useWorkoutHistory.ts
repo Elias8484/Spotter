@@ -2,15 +2,8 @@
 // fetchWorkouts(n) loads the first n; loadMore(n) appends the next n. Screens decide when to call them.
 import { useState } from "react";
 import { useAuth } from "../context/auth";
-
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE;
-
-export type WorkoutHistory = {
-  id: number;
-  createdAt: string;
-  totalKg: number;
-  muscleGroups: { muscleGroup: string; sets: number }[];
-};
+import { API_BASE } from "../constants/api";
+import { WorkoutHistory } from "../types/workout";
 
 export function useWorkoutHistory() {
   const { token } = useAuth();
