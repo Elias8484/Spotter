@@ -1,6 +1,18 @@
-# Local database (Docker)
+# Commands
 
-## Start and stop
+Run everything from the repo root (`Training_Rework/`).
+
+## Tests
+
+| What | Command |
+|---|---|
+| All tests (frontend + backend) | `npm run tests` |
+| Only frontend tests | `npm run test:mobile` |
+| Only backend tests | `npm run test:backend` |
+
+The backend tests need Docker Desktop running (they start their own throwaway database). They can run while the backend is running.
+
+## Database (Docker)
 
 | What | Command |
 |---|---|
@@ -11,7 +23,7 @@
 | Check whether it's running | `docker compose ps` |
 | Show its logs | `docker compose logs -f db` |
 
-## Fill it with test data
+## Fill the database with test data
 
 ```
 dotnet run --project Backend -- seed
